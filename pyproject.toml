@@ -3,6 +3,7 @@ name = "juniper"
 version = "0.1.0"
 description = "Python orchestrator for JRIH Command Center"
 authors = ["JRIH <dev@jrih.local>"]
+license = "MIT"
 readme = "README.md"
 packages = [{ include = "src" }]
 
