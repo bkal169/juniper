@@ -23,7 +23,7 @@ import sys
 import json
 from datetime import datetime, timezone, timedelta
 from urllib.request import urlopen, Request
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 # ─────────────────────────────────────────────
 # CONFIG  (stdlib only — no heavy config.py)
@@ -63,7 +63,7 @@ def get_last_juniper_action() -> dict | None:
         f"?agent_id=eq.juniper"
         f"&order=created_at.desc"
         f"&limit=1"
-        f"&select=id,agent_id,action_type,created_at"
+        f"&select=id,agent_id,action,created_at"
     )
     req = Request(url, headers={
         "apikey": SUPABASE_KEY,
@@ -164,7 +164,8 @@ def main():
     try:
         row = get_last_juniper_action()
     except (OSError, ValueError) as exc:
-        print(f"[heartbeat] Database read failed ({type(exc).__name__}); no alert sent.", flush=True)
+        detail = f" HTTP {exc.code}" if isinstance(exc, HTTPError) else ""
+        print(f"[heartbeat] Database read failed ({type(exc).__name__}{detail}); no alert sent.", flush=True)
         sys.exit(2)
 
     if args.check_only:
@@ -192,7 +193,7 @@ def main():
 
     print(
         f"[heartbeat] Last Juniper action: {last_ts_str} "
-        f"({silence_hours:.2f}h ago, action_type={row.get('action_type')})",
+        f"({silence_hours:.2f}h ago, action={row.get('action')})",
         flush=True,
     )
 
