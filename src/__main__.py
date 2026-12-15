@@ -63,35 +63,32 @@ async def _periodic(name: str, interval_s: float, fn) -> None:
 
 
 # ------------------------------------------------------------------
-# Heartbeats — bump agents.last_active_at via Supabase REST
+# Heartbeats — retired: agents.last_active_at is derived, not written
 # ------------------------------------------------------------------
 
 _HEARTBEAT_AGENTS = ("juniper", "junior", "alfred", "openclaw", "vision", "axiom_pod", "sentinel")
 
 
 def _heartbeat(agent_id: str) -> None:
-    """Stamp agents.last_active_at = NOW() for one agent. Fire-and-forget."""
-    try:
-        import httpx as _httpx
-        url = os.environ.get("SUPABASE_URL", "").rstrip("/")
-        key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
-        if not url or not key:
-            return
-        from datetime import datetime, timezone
-        now = datetime.now(timezone.utc).isoformat()
-        with _httpx.Client(timeout=5.0) as hx:
-            hx.patch(
-                f"{url}/rest/v1/agents?id=eq.{agent_id}",
-                headers={
-                    "apikey": key,
-                    "Authorization": f"Bearer {key}",
-                    "Content-Type": "application/json",
-                    "Prefer": "return=minimal",
-                },
-                json={"last_active_at": now},
-            )
-    except Exception as exc:
-        logger.debug("[heartbeat] %s failed: %r", agent_id, exc)
+    """Retired heartbeat stamp. Documented no-op; call sites are kept.
+
+    In Mycelium OS, `agents` is a VIEW over `agent_registry`, and its
+    `last_active_at` is DERIVED: max(agent_evidence.fired_at) per agent.
+    There is no column to stamp. The old PATCH of /rest/v1/agents failed on
+    every call with HTTP 500 "cannot update view agents" (about 9,950 failed
+    requests a day), and the error was swallowed at debug level.
+
+    `agent_registry` has no last_active_at column, and writing a synthetic
+    agent_evidence row every 60 s would fake activity and hide real dormancy
+    (agent_dormancy reads the same evidence). Real agent work that writes
+    agent_evidence is what moves last_active_at. This mirrors the same
+    retirement in jrih-command-center (bumpAgentHeartbeat in
+    src/app/api/cron/_shared/agentHeartbeat.ts).
+
+    Deleting this function, its call sites and the "heartbeats" periodic
+    task is a separate removal for the owner to approve.
+    """
+    return None
 
 
 def _heartbeat_all() -> None:
