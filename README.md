@@ -20,13 +20,14 @@ connected yet. The table below says which.
 | Calibrated approval gate | Written and tested. Not connected: the agent loop still decides with fixed confidence thresholds. |
 | PII redactor | Written. Nothing calls it yet. |
 | Permission guard | Written. Nothing calls it yet. |
-| Keyword fallback search | Connected, but fails on real queries. See [Known limitations](#known-limitations). |
+| Keyword fallback search | Connected. When the database is down, the knowledge-graph loop reads the most recent cached entries from it. |
 
 - It runs one system: mine, deployed on Railway.
 - It is not packaged. There are no releases and nothing is published to PyPI
   or npm. Most of the code expects a specific Supabase schema.
 - The utilities in `src/utils/` and the router use only the standard library.
-- Test coverage is thin: one test file, covering the approval gate's math.
+- Test coverage is thin: checks for the approval gate's math and the keyword
+  fallback search.
 
 Read [Known limitations](#known-limitations) before you build on it.
 
@@ -104,7 +105,7 @@ so to use the math alone you either lift the functions or stub `config` the way
 | `wal.py` | Write-ahead log in a JSONL file. Append before a write, commit after it, replay uncommitted entries later. |
 | `pii_redactor.py` | Scrubs emails, phone numbers, SSNs and card numbers from strings, dicts and lists. Uses Presidio for name detection if it is installed, regex alone if not. Meant to run before content is stored; nothing calls it yet. |
 | `permission_guard.py` | Per-agent allowlists for data namespaces and environment variables. Violations raise and are written to an audit log. Nothing calls it yet. |
-| `fallback_search.py` | Keyword search over a local JSONL cache, for when vector search or the database is down. It currently fails on real queries; see [Known limitations](#known-limitations). |
+| `fallback_search.py` | Keyword search over a local JSONL cache, for when vector search or the database is down. A matching term counts for more the fewer cached entries contain it. |
 
 ### Capability router
 
@@ -200,11 +201,6 @@ store and never commit it.
 - **Three parts are not connected.** The approval gate, the PII redactor and
   the permission guard exist, but nothing in the running system calls them
   yet.
-- **Fallback search fails on real queries.** `src/utils/fallback_search.py`
-  raises `AttributeError` for any query that matches a cached entry, and it
-  reads a `thought` field while the cache holds rows keyed `content`. Only the
-  empty-query path works (it returns the most recent entries), and that is the
-  only way the orchestrator calls it.
 - **The schema here is incomplete.** The SQL in `supabase/` creates the core
   tables. The `src/` orchestrator also reads tables that a companion
   application creates (for example `agent_learning_bus`, `kg_nodes`,
@@ -227,8 +223,8 @@ store and never commit it.
   falls back to a built-in project URL when `SUPABASE_URL` is unset.
 - **One undeclared dependency.** `src/tools/alfred.py` uses `yfinance`, which
   `pyproject.toml` does not list. Without it that tool returns an error.
-- **Thin tests.** Only the gate's math has checks. The utilities and the
-  router have none yet.
+- **Thin tests.** Only the gate's math and the fallback search have checks.
+  The other utilities and the router have none yet.
 - **Not general purpose.** Agent names, namespaces and table names are
   specific to one business.
 

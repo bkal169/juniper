@@ -43,7 +43,10 @@ def cache_thoughts(thoughts: list[dict]) -> None:
 def keyword_search_fallback(query: str) -> list[dict]:
     """Return up to 10 cached thoughts ranked by BM25-style term overlap.
 
-    Returns an empty list if the cache doesn't exist or query is blank.
+    Searches each cached row's ``content`` field, the column the cache is
+    filled from. A matching term counts for more the fewer cached thoughts
+    contain it. Returns an empty list if the cache doesn't exist; a blank
+    query returns the most recent cached entries instead.
     """
     if not _CACHE_FILE.exists():
         return []
@@ -53,7 +56,7 @@ def keyword_search_fallback(query: str) -> list[dict]:
         # No query → return most-recent cached entries
         return _load_all()[-10:]
 
-    scored: list[tuple[float, dict]] = []
+    docs: list[tuple[dict, set[str]]] = []
     seen_ids: set[str] = set()
 
     for doc in _load_all():
@@ -62,16 +65,22 @@ def keyword_search_fallback(query: str) -> list[dict]:
             continue
         seen_ids.add(doc_id)
 
-        doc_terms = set(_tokenise(doc.get("thought", "")))
-        if not doc_terms:
-            continue
+        doc_terms = set(_tokenise(doc.get("content") or ""))
+        if doc_terms:
+            docs.append((doc, doc_terms))
 
+    # IDF proxy: how many cached thoughts contain each query term.
+    doc_freq = {t: sum(1 for _, terms in docs if t in terms) for t in query_terms}
+
+    scored: list[tuple[float, dict]] = []
+    for doc, doc_terms in docs:
         overlap = query_terms & doc_terms
         if not overlap:
             continue
 
-        # Approximate BM25 score: term precision weighted by IDF-proxy (1/freq)
-        score = sum(1.0 / max(1, doc_terms.count(t)) for t in overlap) / len(query_terms)
+        # Each matching term is worth 1/(thoughts containing it), averaged
+        # over the query terms.
+        score = sum(1.0 / doc_freq[t] for t in overlap) / len(query_terms)
         scored.append((score, doc))
 
     scored.sort(key=lambda x: x[0], reverse=True)
