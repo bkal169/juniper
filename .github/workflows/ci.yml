@@ -27,7 +27,10 @@ jobs:
 
       # Both steps use the standard library only, so nothing is installed.
       - name: Syntax check
-        run: python -m compileall -q src agents scripts cron_main.py
+        run: python -m compileall -q src agents scripts cron_main.py tests
 
       - name: Approval gate checks
         run: python agents/test_decision_gate.py
+
+      - name: Unit tests
+        run: python -m unittest discover -s tests -t . -v
